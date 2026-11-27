@@ -4,8 +4,31 @@ import { LOW_STOCK_THRESHOLD } from "@/lib/stock";
 
 const DAY_COUNT = 30;
 
-export function getActivityLog(limit = 8) {
-  return prisma.auditLog.findMany({
+async function addActivityProductDetails<
+  T extends { resource: string; resourceId: string | null },
+>(entries: T[]) {
+  const productIds = Array.from(new Set(
+    entries
+      .filter((entry) => entry.resource === "Product" || entry.resource === "Stock")
+      .map((entry) => entry.resourceId)
+      .filter((id): id is string => Boolean(id)),
+  ));
+  const products = productIds.length
+    ? await prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, name: true, sku: true },
+      })
+    : [];
+  const productsById = new Map(products.map((product) => [product.id, product]));
+
+  return entries.map((entry) => ({
+    ...entry,
+    product: entry.resourceId ? productsById.get(entry.resourceId) ?? null : null,
+  }));
+}
+
+export async function getActivityLog(limit = 8) {
+  const entries = await prisma.auditLog.findMany({
     where: { action: { not: "LOGIN" } },
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -13,29 +36,48 @@ export function getActivityLog(limit = 8) {
       id: true,
       action: true,
       resource: true,
+      resourceId: true,
+      oldData: true,
+      newData: true,
       createdAt: true,
       user: { select: { name: true, email: true } },
     },
   });
+  return addActivityProductDetails(entries);
 }
 
-export function getLoginHistory(limit = 8) {
-  return prisma.loginHistory.findMany({
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    select: {
-      id: true,
-      email: true,
-      successful: true,
-      ipAddress: true,
-      createdAt: true,
-      user: { select: { name: true } },
-    },
-  });
+export interface ActivityLogFilters {
+  userId?: string;
+  categoryId?: string;
+  productId?: string;
 }
 
-export async function getActivityLogPage(page: number, pageSize: number) {
-  const where = { action: { not: "LOGIN" } };
+export async function getActivityLogPage(
+  page: number,
+  pageSize: number,
+  filters: ActivityLogFilters = {},
+) {
+  const productIds = filters.categoryId
+    ? (await prisma.product.findMany({
+        where: { categoryId: filters.categoryId },
+        select: { id: true },
+      })).map((product) => product.id)
+    : undefined;
+  const matchingProductIds = filters.productId
+    ? productIds
+      ? productIds.includes(filters.productId) ? [filters.productId] : []
+      : [filters.productId]
+    : productIds;
+  const where = {
+    action: { not: "LOGIN" },
+    ...(filters.userId ? { userId: filters.userId } : {}),
+    ...(matchingProductIds
+      ? {
+          resource: { in: ["Product", "Stock"] },
+          resourceId: { in: matchingProductIds },
+        }
+      : {}),
+  };
   const total = await prisma.auditLog.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -48,40 +90,64 @@ export async function getActivityLogPage(page: number, pageSize: number) {
       id: true,
       action: true,
       resource: true,
+      resourceId: true,
+      oldData: true,
+      newData: true,
       createdAt: true,
       user: { select: { name: true, email: true } },
     },
   });
 
-  return { entries, total, page: currentPage, totalPages };
+  return {
+    entries: await addActivityProductDetails(entries),
+    total,
+    page: currentPage,
+    totalPages,
+  };
 }
 
-export async function getLoginHistoryPage(page: number, pageSize: number) {
-  const total = await prisma.loginHistory.count();
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const entries = await prisma.loginHistory.findMany({
-    orderBy: { createdAt: "desc" },
-    skip: (currentPage - 1) * pageSize,
-    take: pageSize,
-    select: {
-      id: true,
-      email: true,
-      successful: true,
-      ipAddress: true,
-      createdAt: true,
-      user: { select: { name: true } },
-    },
-  });
+export async function getActivityLogFilterOptions(categoryId?: string) {
+  const [users, categories, productActivity] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: [{ name: "asc" }, { email: "asc" }],
+      select: { id: true, name: true, email: true },
+    }),
+    prisma.category.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        action: { not: "LOGIN" },
+        resource: { in: ["Product", "Stock"] },
+        resourceId: { not: null },
+      },
+      select: { resourceId: true },
+      distinct: ["resourceId"],
+    }),
+  ]);
+  const productIds = productActivity
+    .map((entry) => entry.resourceId)
+    .filter((id): id is string => Boolean(id));
+  const products = productIds.length
+    ? await prisma.product.findMany({
+        where: {
+          id: { in: productIds },
+          ...(categoryId ? { categoryId } : {}),
+        },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, sku: true },
+      })
+    : [];
 
-  return { entries, total, page: currentPage, totalPages };
+  return { users, categories, products };
 }
 
 export async function getDashboardOverview({ includeActivity = true } = {}) {
   const now = new Date();
   const since = startOfDay(subDays(now, DAY_COUNT - 1));
   const monthSince = startOfMonth(now);
-  const [products, ledgerEntries, activity, loginHistory] = await Promise.all([
+  const [products, ledgerEntries, activity] = await Promise.all([
     prisma.product.findMany({
       where: { isActive: true },
       select: {
@@ -108,7 +174,6 @@ export async function getDashboardOverview({ includeActivity = true } = {}) {
       },
     }),
     includeActivity ? getActivityLog(10) : Promise.resolve([]),
-    includeActivity ? getLoginHistory(10) : Promise.resolve([]),
   ]);
 
   const lowStock = products
@@ -191,6 +256,5 @@ export async function getDashboardOverview({ includeActivity = true } = {}) {
       .sort((a, b) => b.month - a.month)
       .slice(0, 5),
     activity,
-    loginHistory,
   };
 }

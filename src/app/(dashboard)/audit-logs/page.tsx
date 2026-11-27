@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { requirePermission } from "@/lib/permissions";
-import { getActivityLogPage, getLoginHistoryPage } from "@/server/queries/dashboard.queries";
+import { getActivityLogFilterOptions, getActivityLogPage } from "@/server/queries/dashboard.queries";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
-import { LoginHistory } from "@/components/dashboard/login-history";
 import { LogPagination } from "@/components/dashboard/log-pagination";
+import { ActivityLogFilters } from "@/components/dashboard/activity-log-filters";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "Audit Logs" };
+export const metadata: Metadata = { title: "Activity Log" };
 
 const PAGE_SIZE = 10;
 
@@ -15,46 +17,81 @@ function parsePage(value?: string) {
   return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
 
-export default async function AuditLogsPage({
+export default function AuditLogsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ activityPage?: string; loginPage?: string }>;
+  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string }>;
+}) {
+  return (
+    <Suspense fallback={<ActivityLogSkeleton />}>
+      <ActivityLogContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ActivityLogContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string }>;
 }) {
   await requirePermission("audit_logs", "read");
   const params = await searchParams;
-  const [activity, loginHistory] = await Promise.all([
-    getActivityLogPage(parsePage(params.activityPage), PAGE_SIZE),
-    getLoginHistoryPage(parsePage(params.loginPage), PAGE_SIZE),
+  const filters = {
+    userId: params.userId || undefined,
+    categoryId: params.categoryId || undefined,
+    productId: params.productId || undefined,
+  };
+  const [activity, options] = await Promise.all([
+    getActivityLogPage(parsePage(params.page), PAGE_SIZE, filters),
+    getActivityLogFilterOptions(filters.categoryId),
   ]);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Activity & Login History" description="Recent changes and sign-in attempts" />
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <div className="space-y-3">
-          <RecentActivity entries={activity.entries} />
-          <LogPagination
-            page={activity.page}
-            pageSize={PAGE_SIZE}
-            total={activity.total}
-            totalPages={activity.totalPages}
-            pageParam="activityPage"
-            otherPageParam="loginPage"
-            otherPage={loginHistory.page}
-          />
-        </div>
-        <div className="space-y-3">
-          <LoginHistory entries={loginHistory.entries} />
-          <LogPagination
-            page={loginHistory.page}
-            pageSize={PAGE_SIZE}
-            total={loginHistory.total}
-            totalPages={loginHistory.totalPages}
-            pageParam="loginPage"
-            otherPageParam="activityPage"
-            otherPage={activity.page}
-          />
-        </div>
+      <PageHeader title="Activity Log" description="Track changes by user, category, or product" />
+      <ActivityLogFilters
+        users={options.users}
+        categories={options.categories}
+        products={options.products}
+        userId={filters.userId}
+        categoryId={filters.categoryId}
+        productId={filters.productId}
+      />
+      <div className="space-y-3">
+        <RecentActivity entries={activity.entries} showAllLink={false} title="Activity" />
+        <LogPagination
+          page={activity.page}
+          pageSize={PAGE_SIZE}
+          total={activity.total}
+          totalPages={activity.totalPages}
+          filters={filters}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ActivityLogSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-4 w-72" />
+      </div>
+      <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-10 w-full" />
+        ))}
+      </div>
+      <div className="space-y-4 rounded-lg border bg-card p-6">
+        <Skeleton className="h-5 w-32" />
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="space-y-2 border-t pt-4">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-3 w-1/3" />
+            <Skeleton className="h-3 w-40" />
+          </div>
+        ))}
       </div>
     </div>
   );

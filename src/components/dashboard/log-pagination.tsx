@@ -5,9 +5,7 @@ interface LogPaginationProps {
   pageSize: number;
   total: number;
   totalPages: number;
-  pageParam: string;
-  otherPageParam: string;
-  otherPage: number;
+  filters: Record<string, string | undefined>;
 }
 
 export function LogPagination({
@@ -15,17 +13,16 @@ export function LogPagination({
   pageSize,
   total,
   totalPages,
-  pageParam,
-  otherPageParam,
-  otherPage,
+  filters,
 }: LogPaginationProps) {
   const firstItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastItem = Math.min(page * pageSize, total);
   const hrefForPage = (targetPage: number) => {
-    const params = new URLSearchParams({
-      [pageParam]: String(targetPage),
-      [otherPageParam]: String(otherPage),
-    });
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+    params.set("page", String(targetPage));
     return `/audit-logs?${params.toString()}`;
   };
   const linkClass =

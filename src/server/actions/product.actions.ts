@@ -100,6 +100,18 @@ export async function updateProduct(
 
   try {
     await prisma.$transaction(async (transaction) => {
+      const previousProduct = await transaction.product.findUniqueOrThrow({
+        where: { id: id.data },
+        select: {
+          name: true,
+          sku: true,
+          categoryId: true,
+          unitId: true,
+          costPrice: true,
+          imageUrl: true,
+          excludeFromLowStock: true,
+        },
+      });
       const updatedProduct = await transaction.product.update({
         where: { id: id.data },
         data: {
@@ -110,7 +122,16 @@ export async function updateProduct(
           imageUrl: parsed.data.imageUrl || null,
           excludeFromLowStock: parsed.data.excludeFromLowStock ?? false,
         },
-        select: { id: true, name: true, sku: true },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          categoryId: true,
+          unitId: true,
+          costPrice: true,
+          imageUrl: true,
+          excludeFromLowStock: true,
+        },
       });
       await transaction.auditLog.create({
         data: {
@@ -118,7 +139,14 @@ export async function updateProduct(
           action: "UPDATE",
           resource: "Product",
           resourceId: updatedProduct.id,
-          newData: { name: updatedProduct.name, sku: updatedProduct.sku },
+          oldData: {
+            ...previousProduct,
+            costPrice: Number(previousProduct.costPrice),
+          },
+          newData: {
+            ...updatedProduct,
+            costPrice: Number(updatedProduct.costPrice),
+          },
         },
       });
     });

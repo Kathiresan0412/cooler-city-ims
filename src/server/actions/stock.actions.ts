@@ -38,8 +38,8 @@ export async function adjustProductStock(data: {
   try {
     await prisma.$transaction(async (transaction) => {
       const [product, location, total] = await Promise.all([
-        transaction.product.findUnique({ where: { id: parsed.data.productId }, select: { id: true, isActive: true } }),
-        transaction.location.findUnique({ where: { id: parsed.data.locationId }, select: { id: true, isActive: true } }),
+        transaction.product.findUnique({ where: { id: parsed.data.productId }, select: { id: true, name: true, sku: true, isActive: true } }),
+        transaction.location.findUnique({ where: { id: parsed.data.locationId }, select: { id: true, name: true, isActive: true } }),
         transaction.stock.aggregate({
           where: { productId: parsed.data.productId },
           _sum: { quantity: true },
@@ -101,9 +101,18 @@ export async function adjustProductStock(data: {
           action: "ADJUST",
           resource: "Stock",
           resourceId: parsed.data.productId,
-          oldData: { locationId: parsed.data.locationId, quantity: Number(locationBalance) },
-          newData: {
+          oldData: {
+            productName: product.name,
+            sku: product.sku,
             locationId: parsed.data.locationId,
+            locationName: location.name,
+            quantity: Number(locationBalance),
+          },
+          newData: {
+            productName: product.name,
+            sku: product.sku,
+            locationId: parsed.data.locationId,
+            locationName: location.name,
             quantity: Number(nextLocationBalance),
             movement: delta.isPositive() ? "IN" : "OUT",
           },

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, Box, CalendarDays, ChefHat, Home, Package, Settings, Truck, Users, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Box, CalendarDays, ChefHat, Home, Package, Settings, Truck, Users, Warehouse } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -27,7 +27,7 @@ export const navItems: NavItem[] = [
   { href: "/categories", label: "Categories", icon: Box, permission: { resource: "categories", action: "read" } },
   { href: "/units", label: "Units", icon: Settings, permission: { resource: "units", action: "read" } },
   { href: "/reports", label: "Reports", icon: BarChart3, permission: { resource: "reports", action: "read" } },
-  // { href: "/audit-logs", label: "Audit Logs", icon: ShieldCheck },
+  { href: "/audit-logs", label: "Activity Log", icon: Activity, permission: { resource: "audit_logs", action: "read" } },
   // { href: "/notifications", label: "Notifications", icon: BellRing },
   // { href: "/barcode", label: "Barcode", icon: ScanLine },
   { href: "/admin/users", label: "Users", icon: Users, permission: { resource: "users", action: "read" } },
