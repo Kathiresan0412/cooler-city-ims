@@ -20,7 +20,7 @@ function parsePage(value?: string) {
 export default function AuditLogsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string }>;
+  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string; action?: string; resource?: string }>;
 }) {
   return (
     <Suspense fallback={<ActivityLogSkeleton />}>
@@ -32,7 +32,7 @@ export default function AuditLogsPage({
 async function ActivityLogContent({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string }>;
+  searchParams: Promise<{ page?: string; userId?: string; categoryId?: string; productId?: string; action?: string; resource?: string }>;
 }) {
   await requirePermission("audit_logs", "read");
   const params = await searchParams;
@@ -40,6 +40,8 @@ async function ActivityLogContent({
     userId: params.userId || undefined,
     categoryId: params.categoryId || undefined,
     productId: params.productId || undefined,
+    action: params.action || undefined,
+    resource: params.resource || undefined,
   };
   const [activity, options] = await Promise.all([
     getActivityLogPage(parsePage(params.page), PAGE_SIZE, filters),
@@ -53,9 +55,13 @@ async function ActivityLogContent({
         users={options.users}
         categories={options.categories}
         products={options.products}
+        actions={options.actions}
+        resources={options.resources}
         userId={filters.userId}
         categoryId={filters.categoryId}
         productId={filters.productId}
+        action={filters.action}
+        resource={filters.resource}
       />
       <div className="space-y-3">
         <RecentActivity entries={activity.entries} showAllLink={false} title="Activity" />

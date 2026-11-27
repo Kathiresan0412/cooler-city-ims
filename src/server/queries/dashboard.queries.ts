@@ -50,6 +50,8 @@ export interface ActivityLogFilters {
   userId?: string;
   categoryId?: string;
   productId?: string;
+  action?: string;
+  resource?: string;
 }
 
 export async function getActivityLogPage(
@@ -69,14 +71,14 @@ export async function getActivityLogPage(
       : [filters.productId]
     : productIds;
   const where = {
-    action: { not: "LOGIN" },
+    action: filters.action && filters.action !== "LOGIN" ? filters.action : { not: "LOGIN" },
     ...(filters.userId ? { userId: filters.userId } : {}),
     ...(matchingProductIds
       ? {
-          resource: { in: ["Product", "Stock"] },
+          resource: filters.resource ?? { in: ["Product", "Stock"] },
           resourceId: { in: matchingProductIds },
         }
-      : {}),
+      : filters.resource ? { resource: filters.resource } : {}),
   };
   const total = await prisma.auditLog.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -107,7 +109,7 @@ export async function getActivityLogPage(
 }
 
 export async function getActivityLogFilterOptions(categoryId?: string) {
-  const [users, categories, productActivity] = await Promise.all([
+  const [users, categories, productActivity, actions, resources] = await Promise.all([
     prisma.user.findMany({
       orderBy: [{ name: "asc" }, { email: "asc" }],
       select: { id: true, name: true, email: true },
@@ -125,6 +127,18 @@ export async function getActivityLogFilterOptions(categoryId?: string) {
       select: { resourceId: true },
       distinct: ["resourceId"],
     }),
+    prisma.auditLog.findMany({
+      where: { action: { not: "LOGIN" } },
+      select: { action: true },
+      distinct: ["action"],
+      orderBy: { action: "asc" },
+    }),
+    prisma.auditLog.findMany({
+      where: { action: { not: "LOGIN" } },
+      select: { resource: true },
+      distinct: ["resource"],
+      orderBy: { resource: "asc" },
+    }),
   ]);
   const productIds = productActivity
     .map((entry) => entry.resourceId)
@@ -140,7 +154,13 @@ export async function getActivityLogFilterOptions(categoryId?: string) {
       })
     : [];
 
-  return { users, categories, products };
+  return {
+    users,
+    categories,
+    products,
+    actions: actions.map((entry) => entry.action),
+    resources: resources.map((entry) => entry.resource),
+  };
 }
 
 export async function getDashboardOverview({ includeActivity = true } = {}) {

@@ -7,9 +7,13 @@ interface ActivityLogFiltersProps {
   users: { id: string; name: string | null; email: string }[];
   categories: { id: string; name: string }[];
   products: { id: string; name: string; sku: string }[];
+  actions: string[];
+  resources: string[];
   userId?: string;
   categoryId?: string;
   productId?: string;
+  action?: string;
+  resource?: string;
 }
 
 const selectClassName =
@@ -19,9 +23,13 @@ export function ActivityLogFilters({
   users,
   categories,
   products,
+  actions,
+  resources,
   userId,
   categoryId,
   productId,
+  action,
+  resource,
 }: ActivityLogFiltersProps) {
   const router = useRouter();
 
@@ -36,7 +44,7 @@ export function ActivityLogFilters({
 
     const formData = new FormData(form);
     const params = new URLSearchParams();
-    for (const name of ["userId", "categoryId", "productId"]) {
+    for (const name of ["userId", "categoryId", "productId", "action", "resource"]) {
       const value = formData.get(name);
       if (typeof value === "string" && value) params.set(name, value);
     }
@@ -89,6 +97,34 @@ export function ActivityLogFilters({
           <option value="">All products</option>
           {products.map((product) => (
             <option key={product.id} value={product.id}>{product.name} </option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1.5 text-sm font-medium">
+        Action
+        <select
+          name="action"
+          defaultValue={action ?? ""}
+          className={selectClassName}
+          onChange={(event) => updateFilters(event.currentTarget)}
+        >
+          <option value="">All actions</option>
+          {actions.map((item) => (
+            <option key={item} value={item}>{item.replaceAll("_", " ")}</option>
+          ))}
+        </select>
+      </label>
+      <label className="space-y-1.5 text-sm font-medium">
+        Resource
+        <select
+          name="resource"
+          defaultValue={resource ?? ""}
+          className={selectClassName}
+          onChange={(event) => updateFilters(event.currentTarget)}
+        >
+          <option value="">All resources</option>
+          {resources.map((item) => (
+            <option key={item} value={item}>{item}</option>
           ))}
         </select>
       </label>
